@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scan Lens Live</title>
+<style>
+:root{--bg:#091117;--panel:#111d26;--ink:#e5eef3;--muted:#8aa0ae;--line:#233745;--accent:#ff7a4d;--signal:#3fd0b2;--stage:#060d12;
+ --display:"Segoe UI",system-ui,sans-serif;--mono:ui-monospace,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Segoe UI",sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:18px 16px 40px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+h1{margin:0;font-size:1.5rem;letter-spacing:-.01em}
+.tag{font:.75rem var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative;background:var(--stage);border-radius:10px;overflow:hidden;aspect-ratio:4/3;touch-action:none;cursor:grab}
+#cloud{position:absolute;inset:0;width:100%;height:100%}
+#cam{position:absolute;right:10px;bottom:10px;width:30%;max-width:220px;border-radius:8px;border:1px solid var(--line);transform:scaleX(-1);background:#000}
+#boxes{position:absolute;right:10px;bottom:10px;width:30%;max-width:220px;pointer-events:none}
+.hud{position:absolute;font:.72rem var(--mono);letter-spacing:.05em;text-transform:uppercase;color:#668190;pointer-events:none}
+.hud b{color:#bcd0db;font-weight:500}
+.tl{left:12px;top:10px}.tr{right:12px;top:10px}.bl{left:12px;bottom:10px}
+.live{color:var(--accent)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+button,select{font:inherit;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:10px 14px;cursor:pointer;font-weight:600}
+button.primary{background:var(--accent);border-color:var(--accent);color:#1b0d06;flex:1 1 160px}
+button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;min-width:0}
+.panel h2{margin:0 0 10px;font:600 .78rem var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.status{font:.8rem var(--mono);color:var(--muted);margin:0 0 12px;min-height:1.4em}
+.status.err{color:var(--accent)}
+.name{font-size:2.1rem;font-weight:700;letter-spacing:-.02em;line-height:1.15;margin:0;overflow-wrap:anywhere}
+.sub{color:var(--muted);margin:2px 0 14px}
+.meter{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:6px 0 4px}
+.meter i{display:block;height:100%;width:0;background:var(--signal);transition:width .25s}
+.conf{font:.8rem var(--mono);color:var(--muted)}
+ul.list{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:8px}
+ul.list li{display:flex;justify-content:space-between;gap:12px;border-bottom:1px dashed var(--line);padding-bottom:5px}
+ul.list li span:last-child{font:.85rem var(--mono);color:var(--muted)}
+.fine{font-size:.78rem;color:var(--muted);margin:16px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>Scan Lens Live</h1><span class="tag">Camera &rarr; live 3D &rarr; turant pehchaan</span></header>
+  <div class="grid">
+    <section>
+      <div class="stage" id="stage">
+        <canvas id="cloud"></canvas>
+        <video id="cam" autoplay playsinline muted></video>
+        <canvas id="boxes"></canvas>
+        <div class="hud tl">Live 3D <b id="hMode">band</b></div>
+        <div class="hud tr">Points <b id="hPts">0</b></div>
+        <div class="hud bl" id="hHint">Ghumane ke liye drag karo</div>
+      </div>
+      <div class="bar">
+        <button class="primary" id="start" type="button">Camera chalu karo</button>
+        <button id="stop" type="button" disabled>Band karo</button>
+        <button id="flip" type="button" disabled>Camera badlo</button>
+        <label style="display:flex;align-items:center;gap:6px;color:var(--muted)">Bhasha
+          <select id="lang"><option value="hi">Hinglish</option><option value="en">English</option></select></label>
+      </div>
+    </section>
+    <section class="panel" aria-live="polite">
+      <h2>Ye kya hai?</h2>
+      <p class="status" id="status">Camera chalu karo dabao. Browser permission maange to Allow karo.</p>
+      <p class="name" id="name">&mdash;</p>
+      <p class="sub" id="sub">Cheez ko camera ke saamne rakho.</p>
+      <div class="meter"><i id="meter"></i></div>
+      <div class="conf" id="conf">Bharosa 0%</div>
+      <ul class="list" id="list"></ul>
+      <p class="fine">Pehchaan phone ya laptop ke andar chalne wale AI model se hoti hai, koi photo kahin upload nahi hoti. Model 80 aam cheezein (bottle, phone, cup, keyboard, chair...) aur 1000 tarah ki aur cheezein pehchanta hai. 3D model camera ki image se andaza lagakar banta hai, asli depth sensor se nahi.</p>
+    </section>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+<script>
+(function(){
+"use strict";
+var $=function(i){return document.getElementById(i)};
+var cam=$("cam"),cv=$("cloud"),ctx=cv.getContext("2d"),bx=$("boxes"),bctx=bx.getContext("2d"),stage=$("stage");
+var off=document.createElement("canvas"),octx=off.getContext("2d");
+var grab=document.createElement("canvas"),gctx=grab.getContext("2d",{willReadFrequently:true});
+var stream=null,facing="user",running=false,cocoM=null,mobM=null,detBusy=false;
+var yaw=0.4,pitch=0.2,drag=false,lastI=0,cloud=null,scanY=0;
+
+var HI={person:"insaan",bicycle:"cycle",car:"car",motorcycle:"motorcycle",bus:"bus",truck:"truck",bottle:"bottle",cup:"cup / pyala",
+ "wine glass":"glass",fork:"kaanta",knife:"chaaku",spoon:"chamach",bowl:"katori",banana:"kela",apple:"seb",orange:"santara",
+ chair:"kursi",couch:"sofa",bed:"bistar","dining table":"mez",laptop:"laptop",mouse:"mouse",keyboard:"keyboard","cell phone":"mobile phone",
+ book:"kitab",clock:"ghadi",scissors:"kainchi","teddy bear":"khilona bhalu",vase:"guldaan",remote:"remote",tv:"TV",backpack:"bag",
+ umbrella:"chhata",handbag:"handbag",suitcase:"suitcase",toothbrush:"toothbrush",microwave:"microwave",oven:"oven",refrigerator:"fridge",
+ sink:"sink",toaster:"toaster","potted plant":"gamle ka paudha",cat:"billi",dog:"kutta",bird:"chidiya",pen:"pen"};
+function label(en){return $("lang").value==="hi"&&HI[en]?HI[en]:en}
+function status(t,err){var s=$("status");s.textContent=t;s.className="status"+(err?" err":"")}
+
+/* ---------- 3D cloud from the current video frame ---------- */
+function buildCloud(){
+  var vw=cam.videoWidth,vh=cam.videoHeight;if(!vw)return;
+  var m=Math.max(vw,vh),k=96/m,gw=Math.round(vw*k),gh=Math.round(vh*k);
+  grab.width=gw;grab.height=gh;gctx.drawImage(cam,0,0,gw,gh);
+  var d=gctx.getImageData(0,0,gw,gh).data,N=gw*gh,i,x,y;
+  var lum=new Float32Array(N);
+  for(i=0;i<N;i++)lum[i]=(d[i*4]*0.3+d[i*4+1]*0.59+d[i*4+2]*0.11)/255;
+  var pos=new Float32Array(N*3),col=new Uint8Array(N*3),n=0;
+  for(y=0;y<gh;y++)for(x=0;x<gw;x++){
+    var p=y*gw+x;
+    /* relief: brightness + local contrast give shape; centre is pushed forward */
+    var cxn=(x/gw-0.5)*2,cyn=(y/gh-0.5)*2,dome=Math.max(0,1-(cxn*cxn+cyn*cyn)*0.6);
+    var z=(lum[p]-0.5)*0.30+dome*0.12;
+    pos[n*3]=-(x-gw/2)/m;pos[n*3+1]=(gh/2-y)/m;pos[n*3+2]=z;   /* mirrored like the preview */
+    col[n*3]=d[p*4];col[n*3+1]=d[p*4+1];col[n*3+2]=d[p*4+2];n++}
+  cloud={n:n,pos:pos,col:col};$("hPts").textContent=n.toLocaleString("en-IN")}
+
+/* ---------- renderer ---------- */
+var W=2,H=2,dpr=1,img=null,u32=null,zb=null;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=Math.max(2,Math.round(stage.clientWidth*dpr));H=Math.max(2,Math.round(stage.clientHeight*dpr));
+ cv.width=W;cv.height=H;off.width=W;off.height=H;img=octx.createImageData(W,H);u32=new Uint32Array(img.data.buffer);zb=new Float32Array(W*H)}
+new ResizeObserver(resize).observe(stage);resize();
+function draw(now){
+  ctx.fillStyle="#060d12";ctx.fillRect(0,0,W,H);
+  var s=Math.min(W,H)*0.95,cx=W*0.5,cy=H*0.5,cp=Math.cos(pitch),sp=Math.sin(pitch);
+  ctx.strokeStyle="#182c38";ctx.lineWidth=dpr;var fy=cy+0.5*s*cp;
+  for(var r=0.3;r<=0.9;r+=0.3){ctx.beginPath();ctx.ellipse(cx,fy,r*s,Math.max(1,r*s*Math.abs(sp)),0,0,6.2832);ctx.stroke()}
+  if(!cloud)return;
+  u32.fill(0);zb.fill(-1e9);
+  var cyw=Math.cos(yaw),syw=Math.sin(yaw),pos=cloud.pos,col=cloud.col,sweep=0.4-((now%1800)/1800)*0.8;
+  var A=(255<<24)|(0x4d<<16)|(0x7a<<8)|0xff;
+  for(var i=0;i<cloud.n;i++){
+    var x=pos[i*3],y=pos[i*3+1],z=pos[i*3+2];
+    var x1=x*cyw+z*syw,z1=-x*syw+z*cyw,y2=y*cp-z1*sp,z2=y*sp+z1*cp,f=2.8/(2.8-z2);
+    var px=(cx+x1*s*f)|0,py=(cy-y2*s*f)|0;
+    if(px<0||py<0||px>=W-2||py>=H-2)continue;
+    var pk=(255<<24)|(col[i*3+2]<<16)|(col[i*3+1]<<8)|col[i*3];
+    if(Math.abs(y-sweep)<0.012)pk=A;
+    var sz=Math.max(2,Math.round(dpr*1.8*f));
+    for(var a=0;a<sz;a++)for(var b=0;b<sz;b++){var k=(py+a)*W+px+b;if(z2>zb[k]){zb[k]=z2;u32[k]=pk}}}
+  octx.putImageData(img,0,0);ctx.drawImage(off,0,0)}
+
+var lastT=0,lastBuild=0;
+function frame(now){
+  var dt=Math.min(.05,(now-lastT)/1000||0);lastT=now;
+  if(!drag&&now-lastI>1500)yaw+=dt*0.25;
+  if(running&&cam.readyState>=2&&now-lastBuild>110){buildCloud();lastBuild=now}
+  draw(now);requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+var lx=0,ly=0;
+stage.addEventListener("pointerdown",function(e){drag=true;lx=e.clientX;ly=e.clientY;try{stage.setPointerCapture(e.pointerId)}catch(_){}});
+stage.addEventListener("pointermove",function(e){if(!drag)return;yaw+=(e.clientX-lx)*.01;pitch=Math.max(-1.2,Math.min(1.2,pitch+(e.clientY-ly)*.01));lx=e.clientX;ly=e.clientY;lastI=performance.now()});
+function up(){drag=false;lastI=performance.now()}stage.addEventListener("pointerup",up);stage.addEventListener("pointercancel",up);
+
+/* ---------- recognition ---------- */
+var smooth={name:"",score:0,hold:0};
+function showTop(list){
+  var ul=$("list");ul.textContent="";
+  list.slice(0,4).forEach(function(r){var li=document.createElement("li"),a=document.createElement("span"),b=document.createElement("span");
+    a.textContent=r.name;b.textContent=Math.round(r.score*100)+"%";li.appendChild(a);li.appendChild(b);ul.appendChild(li)});
+  var top=list[0];
+  if(!top||top.score<0.35){smooth.hold++;if(smooth.hold>3){$("name").textContent="Pata nahi chala";$("sub").textContent="Cheez ko paas laao ya roshni badhao.";$("meter").style.width="0";$("conf").textContent="Bharosa kam"}return}
+  smooth.hold=0;$("name").textContent=top.name;$("sub").textContent=top.sub||"";
+  $("meter").style.width=Math.round(top.score*100)+"%";$("conf").textContent="Bharosa "+Math.round(top.score*100)+"%"}
+
+function drawBoxes(preds){
+  var w=cam.clientWidth,h=cam.clientHeight;if(!w)return;bx.style.width=w+"px";bx.style.height=h+"px";
+  bx.style.bottom=cam.offsetParent?(stage.clientHeight-cam.offsetTop-h)+"px":"10px";bx.style.right="10px";
+  bx.width=w;bx.height=h;bctx.clearRect(0,0,w,h);
+  var sx=w/cam.videoWidth,sy=h/cam.videoHeight;
+  bctx.lineWidth=2;bctx.strokeStyle="#ff7a4d";bctx.fillStyle="#ff7a4d";bctx.font="11px ui-monospace,monospace";
+  preds.forEach(function(p){if(p.score<0.45)return;var b=p.bbox,x=w-(b[0]+b[2])*sx;
+    bctx.strokeRect(x,b[1]*sy,b[2]*sx,b[3]*sy);bctx.fillText(label(p.class),x+3,b[1]*sy+12)})}
+
+async function detectLoop(){
+  if(!running)return;
+  if(!detBusy&&cam.readyState>=2&&cocoM){
+    detBusy=true;
+    try{
+      var preds=await cocoM.detect(cam,5),res=[];
+      drawBoxes(preds);
+      preds.sort(function(a,b){return b.score-a.score});
+      preds.forEach(function(p){res.push({name:label(p.class),score:p.score,sub:p.class!==label(p.class)?p.class:"Detected in frame"})});
+      var best=res[0];
+      if((!best||best.score<0.6)&&mobM){
+        var cls=await mobM.classify(cam,4);
+        var mres=cls.map(function(c){return{name:c.className.split(",")[0],score:c.probability,sub:"Aam cheez ki pehchaan"}});
+        if(mres[0]&&(!best||mres[0].score>best.score))res=mres.concat(res)}
+      showTop(res)
+    }catch(e){status("Pehchaan me dikkat: "+(e.message||e),true)}
+    detBusy=false}
+  setTimeout(detectLoop,350)}
+
+async function loadModels(){
+  if(typeof tf==="undefined"||typeof cocoSsd==="undefined"){status("AI model load nahi hua. Internet check karo, phir page refresh karo. 3D scan phir bhi chalega.",true);return}
+  status("AI model load ho raha hai (pehli baar 10-20 second)…");
+  try{cocoM=await cocoSsd.load({base:"lite_mobilenet_v2"});
+    if(typeof mobilenet!=="undefined")mobM=await mobilenet.load({version:2,alpha:0.5});
+    status("Live scan chal raha hai. Cheez camera ke saamne rakho.")}
+  catch(e){status("Model download nahi hua: "+(e.message||e)+". Internet check karo.",true)}}
+
+/* ---------- camera ---------- */
+async function startCam(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){status("Is browser me camera nahi chal sakta. Chrome ya Edge me kholo.",true);return}
+  try{
+    if(stream)stream.getTracks().forEach(function(t){t.stop()});
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:960},height:{ideal:720}},audio:false});
+    cam.srcObject=stream;await cam.play();
+    cam.style.transform=facing==="user"?"scaleX(-1)":"none";
+    running=true;$("start").disabled=true;$("stop").disabled=false;$("flip").disabled=false;$("hMode").textContent="live";$("hMode").className="live";
+    if(!cocoM)loadModels();else status("Live scan chal raha hai. Cheez camera ke saamne rakho.");
+    detectLoop();
+  }catch(e){
+    var m=e&&e.name==="NotAllowedError"?"Camera ki permission band hai. Address bar me camera icon se Allow karo.":
+      e&&e.name==="NotFoundError"?"Camera nahi mila.":"Camera nahi khul paya: "+(e.message||e);
+    status(m,true)}}
+function stopCam(){running=false;if(stream)stream.getTracks().forEach(function(t){t.stop()});stream=null;cam.srcObject=null;
+  $("start").disabled=false;$("stop").disabled=true;$("flip").disabled=true;$("hMode").textContent="band";$("hMode").className="";
+  bctx.clearRect(0,0,bx.width,bx.height);status("Camera band hai.")}
+$("start").addEventListener("click",startCam);
+$("stop").addEventListener("click",stopCam);
+$("flip").addEventListener("click",function(){facing=facing==="user"?"environment":"user";startCam()});
+})();
+</script>
+</body>
+</html>
